@@ -8,9 +8,9 @@ FROM centos:centos7.9.2009
 ENV TOMCAT_MAJOR=9 \
     TOMCAT_VERSION=9.0.87 \
 ##shib-idp \
-    VERSION=4.3.2 \
+    VERSION=4.3.3 \
 ##TIER \
-    TIERVERSION=20240321 \
+    TIERVERSION=20240415 \
 #################### \
 #### OTHER VARS #### \
 #################### \
