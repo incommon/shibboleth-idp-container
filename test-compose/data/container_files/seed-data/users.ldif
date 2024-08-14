@@ -1,10 +1,3 @@
-dn: cn=admin,dc=internet2,dc=edu
-objectClass: simpleSecurityObject
-objectClass: organizationalRole
-cn: admin
-userPassword: password
-description: LDAP administrator
-
 dn: uid=jsmith,ou=People,dc=internet2,dc=edu
 objectClass: organizationalPerson
 objectClass: person
@@ -15,29 +8,6 @@ uid: jsmith
 sn: Smith
 cn: John Smith
 userPassword: password
-
-dn: uid=banderson,ou=People,dc=internet2,dc=edu
-objectClass: organizationalPerson
-objectClass: person
-objectClass: top
-objectClass: inetOrgPerson
-givenName: Bob
-uid: banderson
-sn: Anderson
-cn: Bob Anderson
-userPassword: password
-
-dn: cn=users,ou=Groups,dc=internet2,dc=edu
-objectClass: groupOfUniqueNames
-objectClass: top
-uniqueMember: uid=banderson,ou=People,dc=internet2,dc=edu
-uniqueMember: uid=jsmith,ou=People,dc=internet2,dc=edu
-cn: users
-
-
-
-
-
 
 dn: uid=kwhite,ou=People,dc=internet2,dc=edu
 objectClass: organizationalPerson

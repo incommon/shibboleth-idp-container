@@ -18,17 +18,17 @@ rm -f ./lastpage.txt
 #ensure that name resolution is in place
 ping -c 1 sptest.example.edu &>/dev/null
 if [ $? -ne '0' ]; then
-   echo "ERROR: You must set name resolution for the IdP test suite on this host for tests to completei (SP missing)"
-   exit 1
-#  echo "adding hosts record for sp..."
-#  echo '127.0.0.1 sptest.example.edu' | sudo tee -a /etc/hosts
+   #echo "ERROR: You must set name resolution for the IdP test suite on this host for tests to complete (SP missing)"
+   #exit 1
+   echo "adding hosts record for sp..."
+   echo '127.0.0.1 sptest.example.edu' | sudo tee -a /etc/hosts
 fi
 ping -c 1 idp.example.edu &>/dev/null
 if [ $? -ne '0' ]; then
-   echo "ERROR: You must set name resolution for the IdP test suite on this host for tests to completei (IdP missing)"
-   exit 1
-#  echo "adding hosts record for idp..."
-#  echo '127.0.0.1 idp.example.edu' | sudo tee -a /etc/hosts
+   #echo "ERROR: You must set name resolution for the IdP test suite on this host for tests to completei (IdP missing)"
+   #exit 1
+   echo "adding hosts record for idp..."
+   echo '127.0.0.1 idp.example.edu' | sudo tee -a /etc/hosts
 fi
 
 # replace FROM line in IdP Dockerfile to newly-built local image
