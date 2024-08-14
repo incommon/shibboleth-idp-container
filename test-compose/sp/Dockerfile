@@ -1,4 +1,4 @@
-FROM tier/shibboleth_sp:latest
+FROM i2incommon/shibboleth_sp:latest
 
 LABEL author="tier-packaging@internet2.edu <tier-packaging@internet2.edu>" \
       Vendor="TIER" \
@@ -26,6 +26,9 @@ COPY container_files/sp-encrypt-cert.pem /etc/shibboleth/
 
 HEALTHCHECK --interval=1m --timeout=30s \
   CMD curl -k -f https://127.0.0.1:8443/Shibboleth.sso/Status || exit 1
+
+RUN mkdir -p /run/php-fpm/
  
 EXPOSE 8443
 
+CMD php-fpm -D && /usr/local/bin/startup.sh
