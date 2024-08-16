@@ -16,15 +16,6 @@ then
     exit 1
  fi
 
- # Default JAVA_HOME if not already set
- if [ -d "${JAVA_HOME:=/usr}" ]
- then
-    export JAVA_HOME=${JAVA_HOME:=/usr}
- else
-    echo "ERROR: JAVA_HOME Directory does not exist: ${JAVA_HOME:=/usr}" >&2
-    exit 1
- fi
-
  function get_config {
     # Key to lookup (escape . for regex lookup)
     local KEY=${1:?"No key provided to look up value"}
@@ -32,6 +23,10 @@ then
     local DEFAULT="${2:-}"
     # Lookup key, strip spaces, replace idp.home with IDP_HOME value
     local RESULT=$(sed -rn '/^'"${KEY//./\\.}"'\s*=/ { s|^[^=]*=(.*)\s*$|\1|; s|%\{idp\.home\}|'"${IDP_HOME}"'|g; p}' ${IDP_HOME}/conf/idp.properties)
+    if [ -z "$RESULT" ]
+    then
+       local RESULT=$(sed -rn '/^'"${KEY//./\\.}"'\s*=/ { s|^[^=]*=(.*)\s*$|\1|; s|%\{idp\.home\}|'"${IDP_HOME}"'|g; p}' ${IDP_HOME}/credentials/secrets.properties)
+    fi
     # Set if no result with default - exit if no default
     echo ${RESULT:-${DEFAULT:?"No value in config and no default defined for: '${KEY}'"}}
  }
@@ -48,12 +43,19 @@ then
  sync_hosts=$(get_config idp.sealer._sync_hosts ${HOSTNAME})
  
  # Run the keygen utility
- ${0%/*}/runclass.sh net.shibboleth.utilities.java.support.security.BasicKeystoreKeyStrategyTool \
-    --storefile "${storefile}" \
-    --storepass "${storepass}" \
-    --versionfile "${versionfile}" \
-    --alias "${alias}" \
-    --count "${count}"
+ ${0%/*}/seckeygen.sh \
+     --storefile "${storefile}" \
+     --storepass "${storepass}" \
+     --versionfile "${versionfile}" \
+     --alias "${alias}" \
+     --count "${count}"
+
+# ${0%/*}/runclass.sh net.shibboleth.utilities.java.support.security.BasicKeystoreKeyStrategyTool \
+#    --storefile "${storefile}" \
+#    --storepass "${storepass}" \
+#    --versionfile "${versionfile}" \
+#    --alias "${alias}" \
+#    --count "${count}"
  
  # Display current version
  echo "INFO: $(tac "${versionfile}" | tr "\n" " ")" >&2
@@ -73,3 +75,4 @@ then
  done
 
 fi
+
