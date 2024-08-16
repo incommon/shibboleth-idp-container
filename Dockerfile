@@ -1,4 +1,4 @@
-FROM --platform=$TARGETPLATFORM rockylinux:8.9
+FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:8.10
 
 ########################
 ### VERSION SETTINGS ###
@@ -10,7 +10,7 @@ ENV TOMCAT_MAJOR=10 \
 ##shib-idp \
     VERSION=5.1.3 \
 ##TIER \
-    TIERVERSION=20240813_rocky8_multiarch \
+    TIERVERSION=20240816_rocky8_multiarch \
 #################### \
 #### OTHER VARS #### \
 #################### \
