@@ -16,7 +16,7 @@ ServerIpAddress = 0.0.0.0
 SysUser = nobody
 
 [slapd]
-AddOrgEntries = Yes
+AddOrgEntries = No
 AddSampleEntries = No
 InstallLdifFile = suggest
 RootDN = cn=Directory Manager
