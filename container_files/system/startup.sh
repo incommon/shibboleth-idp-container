@@ -58,6 +58,8 @@ rm -f ${IDP_LOG_CFG_FILE}.tmp
 sed -i -e 's/rolling.RollingFileAppender/FileAppender/g' ${IDP_LOG_CFG_FILE}
 sed -i -e '/<rollingPolicy/,/<\/rollingPolicy>/d' ${IDP_LOG_CFG_FILE}
 
+# temp for 5.1.4
+sed -i -e 's/<logger name=\"net.shibboleth.idp\" level=\"${idp.loglevel.idp}\"\/>/<logger name=\"net.shibboleth.idp\" level=\"${idp.loglevel.idp}\"\/>\n\n    <!-- temporary for 5.1.4 -->\n    <logger name=\"org.opensaml.saml.saml2.binding.decoding.impl.HTTPRedirectDeflateDecoder\" level=\"ERROR\" \/>/g' ${IDP_LOG_CFG_FILE}
 
 #launch supervisord
 exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
