@@ -1,4 +1,4 @@
-FROM rockylinux:8.9
+FROM rockylinux/rockylinux:8.9
 
 LABEL author="tier-packaging@internet2.edu <tier-packaging@internet2.edu>"
 
