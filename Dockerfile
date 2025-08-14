@@ -1,4 +1,4 @@
-FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.6
+FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:10
 
 ########################
 ### VERSION SETTINGS ###
@@ -52,11 +52,9 @@ RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime \
 
 # Install base deps
 RUN rm -fr /var/cache/dnf/* && dnf -y clean all && dnf -y update && dnf -y install --setopt=tsflags=nodocs epel-release && \
-    dnf -y --allowerasing install net-tools wget curl tar unzip mlocate logrotate strace telnet man unzip vim rsyslog cronie krb5-workstation openssl-devel supervisor fontconfig findutils && \
+    dnf -y --allowerasing install net-tools wget curl tar unzip plocate logrotate strace telnet man unzip vim rsyslog cronie krb5-workstation openssl-devel supervisor fontconfig findutils gnupg2 && \
     dnf -y clean all && \
-    mkdir -p /opt/tier && \
-# Install Trusted Certificates
-    update-ca-trust force-enable
+    mkdir -p /opt/tier
 	
 ADD container_files/cert/InCommon.crt /etc/pki/ca-trust/source/anchors/
 RUN update-ca-trust extract
@@ -69,11 +67,17 @@ RUN update-ca-trust extract
 # To keep it commented, keep multiple comments on the following line (to prevent other scripts from processing it).
 #####     ENV TIER_BEACON_OPT_OUT True
 
-
 # Install Corretto Java JDK (from Amazon repo, more arch independent)
-RUN rpm --import https://yum.corretto.aws/corretto.key \
-    && curl -L -o /etc/yum.repos.d/corretto.repo https://yum.corretto.aws/corretto.repo \
-    && dnf install -y java-17-amazon-corretto-devel
+#RUN rpm --import https://yum.corretto.aws/corretto.key \
+#    && curl -L -o /etc/yum.repos.d/corretto.repo https://yum.corretto.aws/corretto.repo \
+#    && dnf install -y java-17-amazon-corretto-devel
+## The block below temporarily replaces the block above due to Amazon Corretto's yum signing key still using SHA-1
+RUN curl -L -o corretto.key https://yum.corretto.aws/corretto.key && \
+    update-crypto-policies --set LEGACY; rpm --import corretto.key && \
+    curl -L -o /etc/yum.repos.d/corretto.repo https://yum.corretto.aws/corretto.repo && \
+    dnf install -y java-17-amazon-corretto-devel && \
+    update-crypto-policies --set DEFAULT
+
 ENV JAVA_HOME=/usr/lib/jvm/java-17-amazon-corretto
 
 # Copy IdP installer properties file(s)
