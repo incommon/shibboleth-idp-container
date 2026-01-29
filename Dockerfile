@@ -10,7 +10,7 @@ ENV TOMCAT_MAJOR=10 \
 ##shib-idp \
     VERSION=5.2.0 \
 ##TIER \
-    TIERVERSION=20260129_rocky9_multiarch \
+    TIERVERSION=20251106_rocky9_multiarch \
 #################### \
 #### OTHER VARS #### \
 #################### \
