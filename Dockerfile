@@ -55,9 +55,9 @@ RUN rm -fr /var/cache/dnf/* && dnf -y clean all && dnf -y update && dnf -y insta
     dnf -y --allowerasing install net-tools wget curl tar unzip plocate logrotate strace telnet man unzip rsyslog cronie krb5-workstation openssl-devel supervisor fontconfig findutils gnupg2 && \
     dnf clean all && \
     dnf -y --refresh install \
-    vim-data \
-    vim-common \
-    vim-enhanced && \
+    vim-data-2:9.1.083-6.el10_1.4 \
+    vim-common-2:9.1.083-6.el10_1.4 \
+    vim-enhanced-2:9.1.083-6.el10_1.4 && \
     dnf -y clean all && \
     mkdir -p /opt/tier
 	
