@@ -52,7 +52,8 @@ RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime \
 
 # Install base deps
 RUN rm -fr /var/cache/dnf/* && dnf -y clean all && dnf -y update && dnf -y install --setopt=tsflags=nodocs epel-release && \
-    dnf -y --allowerasing install net-tools wget curl tar unzip plocate logrotate strace telnet man unzip vim-enhanced rsyslog cronie krb5-workstation openssl-devel supervisor fontconfig findutils gnupg2 && \
+    dnf -y --allowerasing install net-tools wget curl tar unzip plocate logrotate strace telnet man unzip rsyslog cronie krb5-workstation openssl-devel supervisor fontconfig findutils gnupg2 && \
+    dnf -y --refresh install vim-enhanced && \
     dnf -y clean all && \
     mkdir -p /opt/tier
 	
