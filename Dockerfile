@@ -1,4 +1,4 @@
-FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.7
+FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.8
 
 ########################
 ### VERSION SETTINGS ###
