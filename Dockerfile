@@ -6,7 +6,7 @@ FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:10.2
 #
 ##tomcat \
 ENV TOMCAT_MAJOR=11 \
-    TOMCAT_VERSION=11.0.24 \
+    TOMCAT_VERSION=11.0.25 \
 ##shib-idp \
     VERSION=5.2.3 \
 ##TIER \
