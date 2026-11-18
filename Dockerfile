@@ -6,11 +6,11 @@ FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.8
 #
 ##tomcat \
 ENV TOMCAT_MAJOR=11 \
-    TOMCAT_VERSION=11.0.27 \
+    TOMCAT_VERSION=11.0.29 \
 ##shib-idp \
     VERSION=5.2.3 \
 ##TIER \
-    TIERVERSION=20261030_rocky9_multiarch \
+    TIERVERSION=20261117_rocky9_multiarch \
 #################### \
 #### OTHER VARS #### \
 #################### \
