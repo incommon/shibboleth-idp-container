@@ -218,10 +218,19 @@ jobs:
           sarif_file: trivy-${{ matrix.arch }}.sarif
           category: trivy-${{ matrix.arch }}
 
-      - name: Trivy fatal gate (CRITICAL)
-        # Mirrors the Jenkinsfile's fatal scan. Jenkins gates on OS packages only;
-        # narrow with `pkg-types: os` if library CRITICALs become noisy on Rocky.
+      - name: Trivy fatal gate (CRITICAL, OS packages only)
+        # Matches the gate the Jenkinsfile deliberately chose:
+        #   trivy image --ignore-unfixed --vuln-type os --exit-code 1 --severity CRITICAL
+        # (its `os,library` fatal variant was left commented on purpose). Rationale:
+        # this project controls the OS layer (base image + RPMs) but NOT the Java
+        # libraries bundled inside the upstream Shibboleth IdP dist / idp.war, so
+        # CRITICALs there (e.g. the netty-handler and bouncycastle CVEs) are
+        # upstream's to fix and must not block a routine Tomcat/IdP bump here.
+        # They are NOT hidden: the SARIF step above scans os+library and reports
+        # them to the Security tab. To gate on libraries too, drop TRIVY_PKG_TYPES.
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_PKG_TYPES: os
         with:
           image-ref: shib-idp_${{ env.TAG }}
           scan-type: image
