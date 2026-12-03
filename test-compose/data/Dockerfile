@@ -19,7 +19,10 @@ RUN yum install -y 389-ds-base 389-ds-base-devel 389-ds-base-legacy-tools
 # (.13 vs .21), which failed the build; the minimal curl in the base is enough.
 RUN rpm -Uvh https://rpms.remirepo.net/enterprise/remi-release-8.9.rpm
 RUN yum --enablerepo=remi,remi-test  install -y phpMyAdmin
-RUN yum install -y php71-php-mcrypt
+# php71-php-mcrypt dropped: the SCL php71 build isn't published for aarch64 (only
+# x86_64), and nothing needs it — this image runs php 7.4, and modern phpMyAdmin
+# doesn't require mcrypt. (phpMyAdmin/phpldapadmin here are manual-inspection
+# tools; the SAML e2e only touches the 389-ds LDAP on :389.)
 
 COPY container_files/seed-data/ /seed-data/
 
