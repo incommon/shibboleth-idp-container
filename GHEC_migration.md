@@ -12,18 +12,23 @@ big differences:**
    login test — unlike `login`, whose Jenkins `Test` stage was a stub. Porting
    that suite is the main work.
 
-> **Status (2026-12-02):** §7 decisions **RESOLVED** (see below). Repo created +
-> **mirror-pushed** (`incommon/shibboleth-idp-container`); Docker Hub creds added.
-> `.github/dependabot.yml` and **three workflows** drafted — the reusable
-> `_checks.yml` gate called by `build-push-dockerhub.yml` (push) and `pr-checks.yml`
-> (PRs), see §2; SP test image bumped to `3.6.1_11302026_rocky9_multiarch`.
-> **Testing modernized** (2026-12-03): `bats` + `webisoget` replaced by a **pytest**
-> suite with a **Playwright** SAML login (`tests/`; see §7a).
-> **Still pending (owner):** `SLACK_BOT_TOKEN` now present (org secret ✅); decide
-> arm64 native runner vs QEMU fallback (both wired — see §2); enable GHAS (SARIF
-> upload no-ops until then).
-> **Next step:** push the workflow to a test branch and confirm a green pytest run
-> (incl. the Playwright login) on both arches.
+> **Status (2026-12-03): ✅ ACCEPTANCE GATE MET — green build + publish on both
+> arches.** On branch `ghec-migration` the full pipeline went green end-to-end
+> (static checks → build → container tests → **Playwright SAML login** → Trivy →
+> multi-arch publish) and pushed `i2incommon/shib-idp:ghec-migration` to Docker Hub
+> for **amd64 and arm64**. Repo mirror-pushed (`incommon/shibboleth-idp-container`);
+> Docker Hub creds ✅; `SLACK_BOT_TOKEN` org secret ✅; `SLACK_CHANNEL` repo var set.
+> **Three workflows** live — reusable `_checks.yml` gate called by
+> `build-push-dockerhub.yml` (push) and `pr-checks.yml` (PRs), see §2.
+> **Resolved during bring-up:** native `ubuntu-24.04-arm` runners ARE available (no
+> QEMU needed); the arm64 SP image + both Rocky bases have arm64 variants; the
+> Trivy fatal gate is OS-only (matches Jenkins — see §6). Bring-up fixes: hadolint
+> ADD→COPY; compose builds on the `default` builder; runner disk cleanup; two
+> arm64-only package issues in the LDAP fixture (curl-full, php71-mcrypt).
+> **Still pending (owner):** enable GHAS (SARIF upload no-ops until then); set the
+> branch-protection ruleset + required PR check (§5); then cut over (§8).
+> **Next step:** propagate the workflow to `master`/release branches and retire the
+> old `bats`/`webisoget` harness (§8) now that pytest is green.
 
 ### Resolved decisions (your answers, 2026-12-02)
 | # | Decision | Resolution |
@@ -234,12 +239,19 @@ Treat the first green e2e on **both** arches as the migration's acceptance gate.
 ---
 
 ### Suggested next step
-The three workflows (`_checks.yml`, `build-push-dockerhub.yml`, `pr-checks.yml`) and
-the pytest/Playwright suite (`tests/`) are in place — nothing runs until they land on
-a branch in the GHEC repo. Prereqs done: mirror-push ✅, `SLACK_BOT_TOKEN` ✅, Docker
-Hub creds ✅. Push the workflows to a test branch and confirm a **green pytest run
-(incl. the Playwright login) on both arches**; while there, verify the arm64 SP image
-pulls (§7a) and pick the arm64 runner vs QEMU path (§2). That first green e2e is the
-acceptance gate.
-Follow-up remaining: deleting the retired `bats`/`webisoget` files once pytest is
-green (§8). *(The `_checks.yml` + `pr-checks.yml` PR-gating split is now done — §2.)*
+✅ **Acceptance gate met** — the full pipeline (incl. the Playwright login) is green on
+both arches on `ghec-migration`, and a multi-arch image is published. Remaining work:
+
+1. **Propagate the workflow to the real branches.** Merge `ghec-migration` → `master`
+   (so `master` builds and publishes `:latest`) and cut each live release branch from a
+   branch that already has `.github/workflows/` so it builds (§2).
+2. **Retire the old harness** now that pytest is green: delete `tests/main.bats`,
+   `tests/fulltest.sh`, `tests/cleanup.sh`, the `test-compose/webisoget/` dir, and
+   remove the `Jenkinsfile` (§8). Optionally parallel-run first.
+3. **Branch protection + required PR check** (§5): add the ruleset and mark the
+   `pr-checks.yml` checks required so the gate blocks merges.
+4. **Enable GHAS** to light up the Security tab (Trivy SARIF) + secret scanning (§6).
+5. **Cut over:** archive the GHES repo, disconnect Jenkins (§8).
+
+The `ghec-migration` tag on Docker Hub is a throwaway from this validation run and can
+be deleted once `master`/release builds publish the real tags.
