@@ -19,6 +19,8 @@ name: Build, test and push to Docker Hub
 on:
   push:
     branches: ['**']
+    paths-ignore:
+      - '**.md'          # doc-only pushes shouldn't trigger a full build + publish
   workflow_dispatch:
 
 permissions:
