@@ -155,15 +155,35 @@ build + test path before merge. No partially-tested manifest is ever published.
   prefer an org/bot-owned account over a person's, and rotate on a schedule.
 
 ## 4. Secrets & variables
-- **Variable:** `DOCKERHUB_USER` ✅. (Optionally `SLACK_CHANNEL`, default `#trusted-access-platform-build-log`.)
+- **Variable:** `DOCKERHUB_USER` ✅, `SLACK_CHANNEL` ✅ (set to `trusted-access-platform-build-log` — a bare name resolves fine; `#name` or the channel ID also work). Default if unset: `#trusted-access-platform-build-log`.
 - **Secrets:** `DOCKERHUB_TOKEN` ✅, and `SLACK_BOT_TOKEN` ✅ (now present as an **org secret** — visible to this repo's workflows, so the notify jobs can post).
 - **No runtime secrets in CI.** The IdP's runtime config/keys live in the deployment layer, not the image build.
 
 ## 5. Branch protection & Dependabot
 - [ ] Keep `master` as default branch (auto-protects from deletion).
-- [ ] **Ruleset** targeting `master` (and release branches) with **Restrict deletions** + **Block force pushes**. Single-maintainer repo → skip required PRs/reviews.
-- [ ] To gate merges on the suite, add **Require status checks to pass** and select the PR gate's checks (they appear as **`PR checks / Build, test and push amd64`** and **`… arm64`** once `pr-checks.yml` has run once). This only bites if the repo actually uses PRs; a pure push-to-branch flow doesn't need it.
 - [x] **`.github/dependabot.yml`** added (`github-actions` ecosystem, weekly) ✅. Dependabot reads it from the **default branch**, so turn on Dependabot alerts/security updates in Settings → Code security once `master` carries the file.
+
+### Branch-protection ruleset — steps (owner, in GHEC UI)
+**Basic protection** (recommended regardless of PR usage):
+1. Repo **Settings → Rules → Rulesets → New ruleset → New branch ruleset**.
+2. Name it (e.g. `protect-release-branches`); **Enforcement status: Active**.
+3. **Target branches → Add target**: include the default branch (`master`) and
+   your release-branch pattern (e.g. `fnmatch`: `*_rocky*_multiarch`, plus any
+   version-dated pattern you cut). You can add several targets.
+4. Under **Rules**, enable **Restrict deletions** and **Block force pushes**.
+5. **Create**. (Single-maintainer, push-to-branch flow → stop here; no required PRs.)
+
+**Optional — gate merges on the test suite** (only if you start using PRs):
+6. Open one PR first so `pr-checks.yml` runs once — that registers the check names.
+7. Edit the ruleset → enable **Require a pull request before merging** (set required
+   approvals to 0 if solo) **and Require status checks to pass**.
+8. In **Require status checks**, search and add the two legs — they appear as
+   **`checks / Build, test and push amd64`** and **`checks / Build, test and push
+   arm64`** (the `checks` job in `pr-checks.yml` calling `_checks.yml`). Also tick
+   **Require branches to be up to date before merging** if you want.
+9. **Save.** Now a PR into a protected branch can't merge until both legs pass.
+   *(This is why `pr-checks.yml` has no `paths-ignore`: a required check that gets
+   skipped by a path filter stays "pending" forever and blocks the PR.)*
 
 ## 6. Security features on GHEC
 - **Dependabot** — free, no GHAS.
@@ -229,9 +249,9 @@ over loopback, so the e2e is far less painful under QEMU than a fully-emulated t
 Treat the first green e2e on **both** arches as the migration's acceptance gate.
 
 ## 8. Retire / transition (owner-driven, decision #5)
-- [ ] **Parallel-run** the GHA pipeline until a build → pytest (incl. Playwright login) → push is green on both arches and the pushed manifest runs.
-- [ ] **Remove the `Jenkinsfile`** from the GHEC repo once GHA is validated.
-- [ ] **Delete the retired test harness** once pytest is green: `tests/main.bats`, `tests/fulltest.sh`, `tests/cleanup.sh`, `tests/sptest.login` (if present) and the whole `test-compose/webisoget/` dir. Kept in place for now so the old flow still works during parallel-run.
+- [x] **Pipeline validated** — green build → pytest (incl. Playwright login) → multi-arch publish on both arches (2026-12-03, `ghec-migration`).
+- [x] **Removed the `Jenkinsfile`** from the GHEC repo (2026-12-03, on `ghec-migration`).
+- [x] **Deleted the retired test harness** (2026-12-03): `tests/main.bats`, `tests/fulltest.sh`, `tests/cleanup.sh`, `tests/sptest.login`, and the whole `test-compose/webisoget/` dir. *(Still present as further legacy cruft, not yet removed: `tests/clairscan.sh` + `tests/centos7-clair-whitelist.yaml` — the old Clair scanner, superseded by Trivy.)*
 - [ ] **Disconnect Jenkins** (org-level integration): **archive the GHES repo, then re-scan the org** so the multibranch job is dropped (no job ⇒ no webhook trigger *and* no manual "Build Now"). Deleting the webhook alone does **not** stop a manual Build Now. *(Confirm which Jenkins org folder scans the `docker` GHES org — it may differ from the one that scanned `login`/`enroll` under `ICP-OPs`.)*
 - [ ] **Archive the old GHES repo** (`docker/shib-idp`) → read-only; add a README note pointing to the GHEC location.
 - [ ] **Update references** that assumed the GHES remote or Jenkins flow. Note `fulltest.sh` rewrites `test-compose/idp/Dockerfile`'s `FROM` at test time (self-contained — fine). Docker Hub coordinates don't change, so anything that pulls `i2incommon/shib-idp:<tag>` is unaffected.
