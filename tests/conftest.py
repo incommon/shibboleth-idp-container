@@ -67,8 +67,17 @@ def _compose(*args, check=True):
     Run from the compose file's own directory so the relative build contexts
     (./idp/, ./data/, ./sp/) resolve, and pass IDP_TEST_IMAGE through so the
     BASE_IMAGE build arg picks up the image under test.
+
+    BUILDX_BUILDER=default forces the compose build onto the docker-driver
+    builder, which resolves the idp service's `FROM ${BASE_IMAGE}` from the LOCAL
+    image store. In CI, docker/setup-buildx-action makes an isolated
+    `docker-container` builder current; that one resolves FROM from a registry
+    and fails with "pull access denied" on the local-only `shib-idp_<tag>` image.
+    The main build + push-by-digest keep using the container builder (they need
+    it for the gha cache and multi-arch); only this compose build is pinned to
+    `default`. Harmless locally — `default` is already the docker driver there.
     """
-    env = {**os.environ, "IDP_TEST_IMAGE": IMAGE}
+    env = {**os.environ, "IDP_TEST_IMAGE": IMAGE, "BUILDX_BUILDER": "default"}
     cp = _run(
         ["docker", "compose", "-f", "docker-compose.yml", *args],
         cwd=str(TEST_COMPOSE_DIR),
