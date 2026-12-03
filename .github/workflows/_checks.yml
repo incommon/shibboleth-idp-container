@@ -1,0 +1,280 @@
+name: Checks
+
+# Reusable build/test/(publish) gate for the shib-idp image. This is the SINGLE
+# definition of "does this image pass": static checks, a native-matrix build on
+# both arches, the pytest + Playwright SAML gate, and Trivy. It is called by BOTH
+#   - pr-checks.yml             (on: pull_request) -> push: false, gates merges
+#   - build-push-dockerhub.yml  (on: push)         -> push: true,  gates + publishes
+# so the exact same gate that blocks a PR also blocks the Docker Hub push, with
+# no job definitions duplicated between the two triggers.
+#
+# Unlike enroll's hermetic tests, shib-idp's suite needs the BUILT image (the
+# container checks boot it; the e2e rebuilds the compose stack FROM it via
+# BASE_IMAGE), so the build and the test live together here and the push is just
+# a trailing, input-gated step on the already-tested image.
+#
+# Tag model (branch-driven, no git tags): master -> latest ; else -> branch name.
+
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: 'Publish the tested image to Docker Hub (true on release push, false on PR).'
+        type: boolean
+        default: false
+    outputs:
+      image:
+        description: 'Resolved Docker Hub image name (e.g. i2incommon/shib-idp).'
+        value: ${{ jobs.context.outputs.image }}
+      tag:
+        description: 'Resolved tag (latest for master, else sanitized branch name).'
+        value: ${{ jobs.context.outputs.tag }}
+
+permissions:
+  contents: read
+  security-events: write   # Trivy SARIF upload (needs GHAS; step is continue-on-error)
+  actions: read            # upload-sarif on private/internal repos
+
+jobs:
+  context:
+    name: Resolve image + tag
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.ctx.outputs.image }}
+      tag: ${{ steps.ctx.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ctx
+        shell: bash
+        run: |
+          # Image name comes from common.bash (i2incommon/shib-idp) — deliberately
+          # NOT github.event.repository.name, which is now shibboleth-idp-container.
+          . ./common.bash
+          image="${maintainer}/${imagename}"
+          if [ "$GITHUB_REF_NAME" = "master" ]; then
+            tag="latest"
+          else
+            tag="${GITHUB_REF_NAME//\//-}"   # '/' is invalid in a docker tag
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag"     >> "$GITHUB_OUTPUT"
+          echo "Building $GITHUB_REF_NAME as ${image}:${tag}"
+
+  static-checks:
+    name: Static checks (Tier 0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hadolint the Dockerfile
+        # Run the hadolint IMAGE directly (a plain container, not a Marketplace
+        # Action) so no org Actions-allowlist change is needed. Pinned by digest.
+        # --failure-threshold error = fail only on real errors, not style warnings.
+        run: |
+          docker run --rm -i \
+            hadolint/hadolint:v2.12.0@sha256:30a8fd2e785ab6176eed53f74769e04f125afb2f74a6c52aef7d463583b6d45e \
+            hadolint --failure-threshold error - < Dockerfile
+      - name: YAML syntax of config / test-compose (informational)
+        continue-on-error: true
+        run: |
+          pip install --quiet pyyaml
+          python3 - <<'EOF'
+          import glob, yaml
+          files = glob.glob("**/*.y*ml", recursive=True)
+          bad = []
+          for f in files:
+              try:
+                  list(yaml.safe_load_all(open(f)))
+              except Exception as e:
+                  bad.append(f"{f}: {e}")
+          print("checked", len(files), "YAML files")
+          if bad:
+              print("\n".join(bad)); raise SystemExit(1)
+          EOF
+
+  build-test:
+    name: Build, test and push ${{ matrix.arch }}
+    needs: [context, static-checks]
+    strategy:
+      fail-fast: false                   # let both arches finish; merge needs both
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+          # arm64 — native runner preferred (ubuntu-24.04-arm). If arm64 runners
+          # aren't in the GHEC plan, QEMU FALLBACK = change `runner` to
+          # `ubuntu-latest`: the "Set up QEMU" step below then activates
+          # automatically. Caveat: the full-cycle SAML test runs emulated and is
+          # MUCH slower (hence timeout-minutes: 120).
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120                  # headroom for the full-cycle test (emulated arm64 is slow)
+    env:
+      IMAGE: ${{ needs.context.outputs.image }}   # i2incommon/shib-idp
+      TAG: ${{ needs.context.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU (only when building arm64 on a non-arm runner)
+        if: matrix.arch == 'arm64' && matrix.runner == 'ubuntu-latest'
+        uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        # Unconditional (not gated on `push`): even PR builds pull base images and
+        # the SP/LDAP compose images from Docker Hub, and logging in dodges the
+        # anonymous pull-rate limit. secrets.* reach this reusable workflow only
+        # because both callers pass `secrets: inherit`.
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build (${{ matrix.arch }}, local, for test)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          no-cache: true                 # mimic Jenkins' `docker build --no-cache`
+          tags: shib-idp_${{ env.TAG }}  # the image name conftest.py expects
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      # --- pytest + Playwright test gate (replaces the bats suite) -------------
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/requirements-dev.txt
+
+      - name: Install test dependencies + Chromium
+        run: |
+          pip install -r tests/requirements-dev.txt
+          # Bundled Chromium works on both amd64 and arm64 (no arm64 Chrome exists).
+          python -m playwright install --with-deps chromium
+
+      - name: Map federation hostnames to loopback
+        run: echo "127.0.0.1 idp.example.edu sptest.example.edu" | sudo tee -a /etc/hosts
+
+      - name: Run pytest (container checks + Playwright SAML login)
+        # IDP_TEST_IMAGE points conftest.py (and the compose BASE_IMAGE arg) at the
+        # image just built above. Container tests boot it; the e2e brings up the
+        # full IdP+SP+LDAP stack and drives a real login. Fatal on any failure.
+        env:
+          IDP_TEST_IMAGE: shib-idp_${{ env.TAG }}
+        run: |
+          pytest -c tests/pytest.ini tests \
+            --screenshot=only-on-failure \
+            --tracing=retain-on-failure \
+            --output=test-results
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.arch }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Trivy SARIF (report -> Security tab)
+        uses: aquasecurity/trivy-action@v0.36.0
+        continue-on-error: true          # needs GHAS; don't block without it
+        with:
+          image-ref: shib-idp_${{ env.TAG }}
+          scan-type: image
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-${{ matrix.arch }}.sarif
+          exit-code: '0'
+
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: trivy-${{ matrix.arch }}.sarif
+          category: trivy-${{ matrix.arch }}
+
+      - name: Trivy fatal gate (CRITICAL)
+        # Mirrors the Jenkinsfile's fatal scan. Jenkins gates on OS packages only;
+        # narrow with `pkg-types: os` if library CRITICALs become noisy on Rocky.
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: shib-idp_${{ env.TAG }}
+          scan-type: image
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # --- publish (push runs only; skipped on PRs) ---------------------------
+      - name: Push by digest (${{ matrix.arch }})
+        id: push
+        if: inputs.push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          cache-from: type=gha,scope=${{ matrix.arch }}   # reuse the tested build
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Export digest
+        if: inputs.push
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.push.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        if: inputs.push
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          retention-days: 1
+          if-no-files-found: error
+
+  merge:
+    name: Publish multi-arch manifest
+    needs: [context, build-test]
+    if: inputs.push                       # publish only on push; PRs stop after the gate
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ needs.context.outputs.image }}
+      TAG: ${{ needs.context.outputs.tag }}
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Create and push the manifest
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create -t "${IMAGE}:${TAG}" \
+            $(printf "${IMAGE}@sha256:%s " *)
+
+      - name: Inspect
+        run: |
+          docker buildx imagetools inspect "${IMAGE}:${TAG}"
+          {
+            echo "### Pushed multi-arch manifest"
+            echo '```'
+            echo "${IMAGE}:${TAG}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

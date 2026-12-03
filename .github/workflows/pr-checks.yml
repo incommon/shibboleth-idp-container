@@ -1,0 +1,33 @@
+name: PR checks
+
+# Pull-request gate. Runs the SAME build + test gate (_checks.yml) that
+# build-push-dockerhub.yml runs on push — but with push: false, so the PR is
+# fully built and tested on both arches (static checks, pytest + the Playwright
+# SAML login, Trivy) WITHOUT publishing anything to Docker Hub.
+#
+# Mark the "checks" job (it surfaces as "PR checks / Build, test and push amd64"
+# and "... arm64") as a required status check in the branch-protection ruleset to
+# block merges until the gate passes. See GHEC_migration.md.
+
+on:
+  pull_request:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write   # passed through to _checks.yml for the Trivy SARIF upload
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # Build + test both arches; publish nothing. `secrets: inherit` lets the
+    # reusable workflow log in to Docker Hub for base/compose image pulls.
+    uses: ./.github/workflows/_checks.yml
+    with:
+      push: false
+    secrets: inherit

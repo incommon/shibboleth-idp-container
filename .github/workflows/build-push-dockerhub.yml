@@ -1,0 +1,118 @@
+name: Build, test and push to Docker Hub
+
+# GitHub Actions replacement for the Jenkinsfile (build -> test -> Trivy -> push).
+#
+# On every branch push: run the shared build + test gate (_checks.yml) and, if it
+# passes, publish the multi-arch image to Docker Hub. The SAME gate runs on pull
+# requests via pr-checks.yml (with push: false), so merges and pushes are held to
+# one standard and the test logic is defined exactly once, in _checks.yml.
+#
+# This workflow adds only what is push-specific: the Slack start/result messages.
+#
+# DECISIONS (see GHEC_migration.md §7):
+#   - Pushes to Docker Hub i2incommon/shib-idp  (NOT the GitHub repo name)
+#   - All branches trigger (a branch only builds once this file exists on it;
+#     new release branches must be cut from a branch that already has it)
+#   - The full pytest + Playwright gate (incl. the full-cycle SAML test) gates
+#     EVERY published build, on BOTH arches, before anything is pushed.
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write   # passed through to _checks.yml for the Trivy SARIF upload
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notify-start:
+    name: Slack (start)
+    runs-on: ubuntu-latest
+    outputs:
+      ts: ${{ steps.post.outputs.ts }}
+      channel_id: ${{ steps.post.outputs.channel_id }}
+      started_at: ${{ steps.clock.outputs.started_at }}
+    steps:
+      - id: clock
+        run: echo "started_at=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - id: post
+        uses: slackapi/slack-github-action@v2
+        continue-on-error: true          # Slack never fails the build
+        with:
+          method: chat.postMessage
+          token: ${{ secrets.SLACK_BOT_TOKEN }}
+          payload: |
+            channel: "${{ vars.SLACK_CHANNEL || '#i2-iam-ops' }}"
+            text: ":hourglass_flowing_sand: *${{ github.event.repository.name }}* `${{ github.ref_name }}` build started by ${{ github.actor }} (<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|run ${{ github.run_number }}>)"
+
+  # The whole build + test + publish pipeline lives in the reusable gate, called
+  # here with push: true. `secrets: inherit` passes DOCKERHUB_TOKEN / SLACK_BOT_TOKEN
+  # through; repo/org `vars` are available automatically.
+  checks:
+    name: Build, test and publish
+    needs: [notify-start]
+    uses: ./.github/workflows/_checks.yml
+    with:
+      push: true
+    secrets: inherit
+
+  notify-done:
+    name: Slack (result)
+    needs: [notify-start, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compose message
+        id: msg
+        env:
+          RESULT: ${{ needs.checks.result }}     # aggregate of every job in _checks.yml
+          IMAGE: ${{ needs.checks.outputs.image }}
+          TAG: ${{ needs.checks.outputs.tag }}
+          STARTED_AT: ${{ needs.notify-start.outputs.started_at }}
+        run: |
+          case "$RESULT" in
+            success)   overall=':white_check_mark:';;
+            failure)   overall=':x:';;
+            cancelled) overall=':no_entry_sign:';;
+            skipped)   overall=':fast_forward:';;
+            *)         overall=':heavy_minus_sign:';;
+          esac
+          elapsed=""
+          if [ -n "$STARTED_AT" ]; then
+            secs=$(( $(date +%s) - STARTED_AT ))
+            elapsed="  :stopwatch: $(printf '%dm %ds' $((secs/60)) $((secs%60)))"
+          fi
+          {
+            echo "text<<EOF"
+            echo "$overall *${{ github.event.repository.name }}* \`${{ github.ref_name }}\` -> \`$IMAGE:$TAG\` — build+test+publish: $RESULT (<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|run ${{ github.run_number }}>)$elapsed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Update Slack message
+        if: needs.notify-start.outputs.ts != ''
+        uses: slackapi/slack-github-action@v2
+        continue-on-error: true
+        with:
+          method: chat.update
+          token: ${{ secrets.SLACK_BOT_TOKEN }}
+          payload: |
+            channel: "${{ needs.notify-start.outputs.channel_id }}"
+            ts: "${{ needs.notify-start.outputs.ts }}"
+            text: ${{ toJSON(steps.msg.outputs.text) }}
+
+      - name: Post Slack message (no start message to update)
+        if: needs.notify-start.outputs.ts == ''
+        uses: slackapi/slack-github-action@v2
+        continue-on-error: true
+        with:
+          method: chat.postMessage
+          token: ${{ secrets.SLACK_BOT_TOKEN }}
+          payload: |
+            channel: "${{ vars.SLACK_CHANNEL || '#i2-iam-ops' }}"
+            text: ${{ toJSON(steps.msg.outputs.text) }}

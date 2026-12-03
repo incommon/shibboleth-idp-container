@@ -1,0 +1,6 @@
+# Test dependencies for the pytest suite (container checks + Playwright e2e).
+# Install with:  pip install -r tests/requirements-dev.txt
+#                python -m playwright install --with-deps chromium
+pytest==8.3.4
+pytest-playwright==0.6.2
+requests==2.32.3

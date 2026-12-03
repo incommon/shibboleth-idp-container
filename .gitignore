@@ -7,3 +7,9 @@ bin/run.sh
 bin/test.sh
 bin/start.sh
 bin/stop.sh
+
+# pytest / Playwright test artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+test-results/
