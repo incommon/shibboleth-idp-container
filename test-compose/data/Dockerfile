@@ -14,7 +14,9 @@ RUN yum install -y epel-release \
     && rm -rf /var/cache/yum
 RUN yum module enable -y 389-ds:1.4
 RUN yum install -y 389-ds-base 389-ds-base-devel 389-ds-base-legacy-tools
-RUN yum install --allowerasing -y curl-full libcurl-full
+# curl-full dropped: its only use was the build-time LDAP readiness probe below
+# (now a TCP check). On aarch64 the baseos libcurl-full lagged the installed curl
+# (.13 vs .21), which failed the build; the minimal curl in the base is enough.
 RUN rpm -Uvh https://rpms.remirepo.net/enterprise/remi-release-8.9.rpm
 RUN yum --enablerepo=remi,remi-test  install -y phpMyAdmin
 RUN yum install -y php71-php-mcrypt
@@ -31,7 +33,7 @@ RUN useradd ldapadmin \
     && sed -i '/if (@errs = startServer($inf))/,/}/d' /usr/lib64/dirsrv/perl/* \
     && setup-ds.pl --silent --file /seed-data/ds-setup.inf \
     && /usr/sbin/ns-slapd -D /etc/dirsrv/slapd-dir \
-    && while ! curl -s ldap://localhost:389 > /dev/null; do echo waiting for ldap to start; sleep 1; done; \
+    && while ! (cat < /dev/null > /dev/tcp/127.0.0.1/389) 2>/dev/null; do echo waiting for ldap to start; sleep 1; done; \
     ldapadd -H ldap:/// -f /seed-data/data.ldif -x -D "cn=Directory Manager" -w password \
     && ldapmodify -H ldap:/// -f /seed-data/edumember-obj.ldif -x -D "cn=Directory Manager" -w password \
     && ldapmodify -H ldap:/// -f /seed-data/ldappublickey-obj.ldif -x -D "cn=Directory Manager" -w password \
