@@ -31,7 +31,7 @@ big differences:**
 | 1 | GHEC org | **`incommon`** (not `internet2-ti`). Repo already created. |
 | 2 | Repo name | **`shibboleth-idp-container`** (renamed from `shib-idp`). |
 | 3 | Docker Hub creds | **Done.** `DOCKERHUB_USER` = repo **variable**; `DOCKERHUB_TOKEN` = repo **secret**. |
-| 4 | Slack | **Reuse** the existing bot token + `#i2-iam-ops` for now. |
+| 4 | Slack | **Reuse** the existing bot token; post to `#trusted-access-platform-build-log`. |
 | 5 | GHES archive / Jenkins disconnect | Owner will do **at the appropriate time** (cutover). |
 | 6 | Trigger branches | **All branches** (`branches: ['**']`) — see the nuance in §2. |
 | 7 | Test scope | **Full-cycle SAML test is critical to every published build** — the whole `bats` suite gates each push, on **both** arches. |
@@ -150,7 +150,7 @@ build + test path before merge. No partially-tested manifest is ever published.
   prefer an org/bot-owned account over a person's, and rotate on a schedule.
 
 ## 4. Secrets & variables
-- **Variable:** `DOCKERHUB_USER` ✅. (Optionally `SLACK_CHANNEL`, default `#i2-iam-ops`.)
+- **Variable:** `DOCKERHUB_USER` ✅. (Optionally `SLACK_CHANNEL`, default `#trusted-access-platform-build-log`.)
 - **Secrets:** `DOCKERHUB_TOKEN` ✅, and `SLACK_BOT_TOKEN` ✅ (now present as an **org secret** — visible to this repo's workflows, so the notify jobs can post).
 - **No runtime secrets in CI.** The IdP's runtime config/keys live in the deployment layer, not the image build.
 
