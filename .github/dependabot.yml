@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Keep the pinned GitHub Actions in build-push-dockerhub.yml current.
+  # Free on GHEC — does NOT require GitHub Advanced Security.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+    # Dependabot reads this file from the DEFAULT branch (master). It opens PRs
+    # only against the default branch, so Actions bumps land on master and then
+    # ride along to new release branches cut from it.

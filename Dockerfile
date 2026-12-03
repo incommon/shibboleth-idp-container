@@ -58,7 +58,7 @@ RUN rm -fr /var/cache/dnf/* && dnf -y clean all && dnf -y update && dnf -y insta
 # Install Trusted Certificates
     update-ca-trust force-enable
 	
-ADD container_files/cert/InCommon.crt /etc/pki/ca-trust/source/anchors/
+COPY container_files/cert/InCommon.crt /etc/pki/ca-trust/source/anchors/
 RUN update-ca-trust extract
 
 # TIER Beacon Opt-out
@@ -77,7 +77,7 @@ RUN rpm --import https://yum.corretto.aws/corretto.key \
 ENV JAVA_HOME=/usr/lib/jvm/java-17-amazon-corretto
 
 # Copy IdP installer properties file(s)
-ADD container_files/idp/idp.installer.properties container_files/idp/idp.merge.properties container_files/idp/ldap.merge.properties /tmp/
+COPY container_files/idp/idp.installer.properties container_files/idp/idp.merge.properties container_files/idp/ldap.merge.properties /tmp/
 		   
 # Install IdP
 RUN mkdir -p /tmp/shibboleth && cd /tmp/shibboleth && \
@@ -114,29 +114,29 @@ RUN mkdir -p $CATALINA_HOME/conf/Catalina \
 	&& rm -rf /usr/local/tomcat/webapps/* \
 	&& ln -s /opt/shibboleth-idp/war/idp.war $CATALINA_HOME/webapps/idp.war
 
-ADD container_files/idp/idp.xml /usr/local/tomcat/conf/Catalina/idp.xml
-ADD container_files/tomcat/server.xml /usr/local/tomcat/conf/server.xml
+COPY container_files/idp/idp.xml /usr/local/tomcat/conf/Catalina/idp.xml
+COPY container_files/tomcat/server.xml /usr/local/tomcat/conf/server.xml
 
 # add JSTL support
 ## from https://repo1.maven.org/maven2/org/glassfish/web/jakarta.servlet.jsp.jstl/2.0.0/
-ADD container_files/tomcat/jakarta.servlet.jsp.jstl-2.0.0.jar /usr/local/tomcat/lib/
+COPY container_files/tomcat/jakarta.servlet.jsp.jstl-2.0.0.jar /usr/local/tomcat/lib/
 ## from https://repo1.maven.org/maven2/jakarta/servlet/jsp/jstl/jakarta.servlet.jsp.jstl-api/2.0.0/
-ADD container_files/tomcat/jakarta.servlet.jsp.jstl-api-2.0.0.jar /usr/local/tomcat/lib/
+COPY container_files/tomcat/jakarta.servlet.jsp.jstl-api-2.0.0.jar /usr/local/tomcat/lib/
 
 #use log4j for tomcat logging
 # from https://repo1.maven.org/maven2/org/apache/logging/log4j/
-ADD container_files/tomcat/log4j-core-2.18.0.jar /usr/local/tomcat/bin/
-ADD container_files/tomcat/log4j-api-2.18.0.jar /usr/local/tomcat/bin/
-ADD container_files/tomcat/log4j-jul-2.18.0.jar /usr/local/tomcat/bin/
+COPY container_files/tomcat/log4j-core-2.18.0.jar /usr/local/tomcat/bin/
+COPY container_files/tomcat/log4j-api-2.18.0.jar /usr/local/tomcat/bin/
+COPY container_files/tomcat/log4j-jul-2.18.0.jar /usr/local/tomcat/bin/
 
 RUN cd /usr/local/tomcat/; \
     chmod +r bin/log4j-*.jar;
-ADD container_files/tomcat/log4j2.xml /usr/local/tomcat/conf/
-ADD container_files/tomcat/setenv.sh /usr/local/tomcat/bin/
+COPY container_files/tomcat/log4j2.xml /usr/local/tomcat/conf/
+COPY container_files/tomcat/setenv.sh /usr/local/tomcat/bin/
 RUN mkdir -p /usr/local/tomcat/webapps/ROOT
-ADD container_files/tomcat/robots.txt /usr/local/tomcat/webapps/ROOT
-ADD container_files/tomcat/idp-default.key /opt/certs/
-ADD container_files/tomcat/idp-default.crt /opt/certs/
+COPY container_files/tomcat/robots.txt /usr/local/tomcat/webapps/ROOT
+COPY container_files/tomcat/idp-default.key /opt/certs/
+COPY container_files/tomcat/idp-default.crt /opt/certs/
 
 # install needed IdP plugins
 ARG truststore="/opt/shibboleth-idp/credentials/PGP_KEYS"
@@ -145,13 +145,13 @@ RUN /bin/curl -Lo ${truststore} https://shibboleth.net/downloads/PGP_KEYS && \
     /opt/shibboleth-idp/bin/plugin.sh ${plugin_args} -I net.shibboleth.idp.plugin.nashorn
 
 # Copy TIER helper scripts
-ADD container_files/idp/rotateSealerKey.sh /opt/shibboleth-idp/bin/rotateSealerKey.sh
+COPY container_files/idp/rotateSealerKey.sh /opt/shibboleth-idp/bin/rotateSealerKey.sh
 RUN chmod +x /opt/shibboleth-idp/bin/rotateSealerKey.sh
-ADD container_files/system/startup.sh /usr/bin/
-ADD container_files/bin/setenv.sh /opt/tier/setenv.sh
-ADD container_files/bin/setupcron.sh /usr/bin/setupcron.sh
-ADD container_files/bin/sendtierbeacon.sh /usr/bin/sendtierbeacon.sh
-ADD container_files/system/supervisord.conf /etc/supervisor/supervisord.conf
+COPY container_files/system/startup.sh /usr/bin/
+COPY container_files/bin/setenv.sh /opt/tier/setenv.sh
+COPY container_files/bin/setupcron.sh /usr/bin/setupcron.sh
+COPY container_files/bin/sendtierbeacon.sh /usr/bin/sendtierbeacon.sh
+COPY container_files/system/supervisord.conf /etc/supervisor/supervisord.conf
 RUN mkdir -p /etc/supervisor/conf.d && chmod +x /opt/tier/setenv.sh \
     && chmod +x /usr/bin/setupcron.sh \
     && chmod +x /usr/bin/startup.sh \

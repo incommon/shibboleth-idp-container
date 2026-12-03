@@ -1,11 +1,11 @@
-
-version: "3.3"
-
 services:
   idp:
-    build: 
+    build:
       context: ./idp/
       args:
+        # CI sets IDP_TEST_IMAGE to the freshly-built image under test; falls
+        # back to the published latest for manual/local `docker compose up`.
+        BASE_IMAGE: ${IDP_TEST_IMAGE:-i2incommon/shib-idp:latest5}
         TOMCFG: ./container_files/config/tomcat
         TOMCERT: ./container_files/credentials/tomcat
         TOMWWWROOT: ./container_files/wwwroot
