@@ -117,6 +117,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Free up runner disk space
+        # The Rocky base + JDK + Tomcat + Shibboleth image, the e2e compose stack
+        # (idp + sp + ldap), Playwright's Chromium, and Trivy's ~1.6 GB vuln+Java
+        # DBs together overflow the hosted runner's root disk (the Trivy Java DB
+        # download is what tips it over). Drop preinstalled toolchains we never
+        # use — Android is ~12 GB on its own — to make room. Best-effort; the
+        # exact paths differ between the amd64 and arm64 runner images, hence the
+        # `|| true`. hostedtoolcache is left alone (setup-python reads from it).
+        run: |
+          echo "disk before:"; df -h / | tail -1
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/share/powershell \
+            /usr/share/swift || true
+          echo "disk after:";  df -h / | tail -1
+
       - name: Set up QEMU (only when building arm64 on a non-arm runner)
         if: matrix.arch == 'arm64' && matrix.runner == 'ubuntu-latest'
         uses: docker/setup-qemu-action@v3
